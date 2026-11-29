@@ -189,3 +189,9 @@ export function botPerson(body: unknown): string {
   const person = body && typeof body === "object" && "person" in body ? (body as { person: unknown }).person : null;
   return typeof person === "string" ? person.trim().slice(0, 40) : "";
 }
+
+// Who asked, when a trip is added for someone else: the optional "by" in the body
+export function botBy(body: unknown): string {
+  const by = body && typeof body === "object" && "by" in body ? (body as { by: unknown }).by : null;
+  return typeof by === "string" ? by.trim().slice(0, 40) : "";
+}

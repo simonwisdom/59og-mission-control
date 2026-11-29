@@ -20,6 +20,8 @@ try {
   if (new URL(page.url()).pathname === "/login") {
     throw new Error("Redirected to /login: the session cookie was rejected");
   }
+  // Next's dev overlay (the "Insight" button) floats over the page; keep it out of the pictures
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
   if (process.env.OPEN_DETAILS) {
     await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
   }

@@ -19,7 +19,7 @@ vi.mock("@/db", () => {
       values: (values: Record<string, unknown>) => {
         if (state.fail) throw new Error("log failed");
         state.inserted.push(values);
-        return chain([]);
+        return chain([state.row]);
       },
     }),
   };
@@ -29,6 +29,7 @@ vi.mock("@/db", () => {
 import { DELETE as deleteEvent, PUT as putEvent } from "./events/[id]/route";
 import { DELETE as deleteStay, PUT as putStay } from "./stays/[id]/route";
 import { DELETE as deleteTrip, PUT as putTrip } from "./trips/[id]/route";
+import { POST as postTrip } from "./trips/route";
 
 const call = (handler: (request: Request, ctx: never) => Promise<Response>, body: unknown) =>
   handler(
@@ -136,5 +137,16 @@ describe("a trip another housemate added", () => {
     expect((await call(putTrip, { leaveDate: "2026-12-21", backDate: "2026-12-27" })).status).toBe(400);
     expect((await call(deleteTrip, {})).status).toBe(400);
     expect(state.updated).toEqual([]);
+  });
+});
+
+describe("adding a trip for another housemate", () => {
+  it("logs who asked (by) when it's there, else the person going", async () => {
+    const body = { person: "Rita", leaveDate: "2026-12-20", backDate: "2026-12-27" };
+    state.row = trip;
+    expect((await call(postTrip, { ...body, by: " Simon " })).status).toBe(201);
+    expect(state.inserted[1]).toMatchObject({ who: "Simon", kind: "trip", action: "add" });
+    expect((await call(postTrip, body)).status).toBe(201);
+    expect(state.inserted[3]).toMatchObject({ who: "Rita" });
   });
 });
