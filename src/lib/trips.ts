@@ -63,7 +63,7 @@ export function knownPeople(names: string[]) {
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
 }
 
-// Grovelet changes only the trips of the housemate it's chatting with; names match whatever their case
+// Names match whatever their case
 export function samePerson(a: string, b: string) {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
