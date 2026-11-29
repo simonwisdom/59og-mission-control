@@ -33,8 +33,8 @@ export async function submitApplication(_prev: ApplyState, formData: FormData): 
 
   const saved = await db.transaction(async (tx) => {
     const [row] = await tx.insert(applications).values(result.data).returning();
-    const { label, kind } = stayChange(null, row);
-    await logChange(tx, { who: null, via: "form", kind, id: row.id, action: "add", label, fields: {} });
+    const { label, kind, owner } = stayChange(null, row);
+    await logChange(tx, { who: null, owner, via: "form", kind, id: row.id, action: "add", label, fields: {} });
     return row;
   });
   // After the response, so a slow or failing ntfy never holds up or breaks the guest's submission.

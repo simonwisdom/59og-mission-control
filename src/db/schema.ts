@@ -244,6 +244,9 @@ export const changes = pgTable(
     // "stay", "event" or "trip"
     kind: text("kind").notNull(),
     targetId: integer("target_id").notNull(),
+    // Who the stay, event or trip belonged to when this was written (a stay's or event's addedBy, a trip's
+    // person; null for an application), so a deleted one still has it. Grovelet tells that housemate.
+    owner: text("owner"),
     // "add", "change" or "delete"
     action: text("action").notNull(),
     // What it was about, in words, as it was when the change was made: "Tomer's stay, Mon 30 Nov to Tue 1 Dec"

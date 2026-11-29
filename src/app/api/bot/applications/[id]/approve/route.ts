@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { applications, notes } from "@/db/schema";
 import { approvalRefusal, parseExpectedStay } from "@/lib/bot-applications";
@@ -25,38 +25,16 @@ export async function POST(request: Request, ctx: RouteContext<"/api/bot/applica
   const expected = parseExpectedStay(body);
   if (!expected.success) return Response.json({ error: expected.error }, { status: 400 });
 
-  const select = () => db.select().from(applications).where(eq(applications.id, id));
-  const [application] = Number.isInteger(id) ? await select() : [];
-  const refusal = approvalRefusal(application, expected.data);
-  if (refusal) return Response.json(refusal.body, { status: refusal.status });
+  // The stay is read with a lock inside the transaction that approves and logs it, so two approvals
+  // at once leave one note and one log row, and a change made in between isn't approved
+  return db.transaction(async (tx) => {
+    const [application] = Number.isInteger(id) ? await tx.select().from(applications).where(eq(applications.id, id)).for("update") : [];
+    const refusal = approvalRefusal(application, expected.data);
+    if (refusal) return Response.json(refusal.body, { status: refusal.status });
 
-  // Still pending and unchanged as it's saved, so two approvals at once leave one note, and a change
-  // made in between isn't approved
-  const { arrivalDate, departureDate, partySize } = expected.data;
-  const approved = await db.transaction(async (tx) => {
-    const [saved] = await tx
-      .update(applications)
-      .set({ status: "approved" })
-      .where(
-        and(
-          eq(applications.id, id),
-          eq(applications.status, "pending"),
-          arrivalDate === undefined ? undefined : eq(applications.arrivalDate, arrivalDate),
-          departureDate === undefined ? undefined : eq(applications.departureDate, departureDate),
-          partySize === undefined ? undefined : eq(applications.partySize, partySize),
-        ),
-      )
-      .returning();
-    if (saved) {
-      await tx.insert(notes).values({ applicationId: id, author: person, body: "Approved through Grovelet." });
-      await logDescribed(tx, { who: person, via: "grovelet" }, id, "change", stayChange(application, saved));
-    }
-    return saved;
+    const [approved] = await tx.update(applications).set({ status: "approved" }).where(eq(applications.id, id)).returning();
+    await tx.insert(notes).values({ applicationId: id, author: person, body: "Approved through Grovelet." });
+    await logDescribed(tx, { who: person, via: "grovelet" }, id, "change", stayChange(application, approved));
+    return Response.json(approved);
   });
-  if (!approved) {
-    const [now] = await select();
-    const late = approvalRefusal(now, expected.data) ?? { status: 409, body: { error: "This application is already approved" } };
-    return Response.json(late.body, { status: late.status });
-  }
-  return Response.json(approved);
 }

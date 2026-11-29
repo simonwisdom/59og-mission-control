@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // What the bot's PUT and DELETE do for a stay, event or trip another housemate added, with the
 // database swapped for a fake that records what's saved and logged.
-const state = vi.hoisted(() => ({ row: {} as Record<string, unknown>, inserted: [] as Record<string, unknown>[], updated: [] as Record<string, unknown>[], fail: false }));
+const state = vi.hoisted(() => ({ row: {} as Record<string, unknown>, inserted: [] as Record<string, unknown>[], updated: [] as Record<string, unknown>[], fail: false, locks: 0 }));
 
 vi.mock("@/db", () => {
   const chain = (result: unknown[]): unknown =>
-    new Proxy({}, { get: (_, key) => (key === "then" ? (resolve: (value: unknown) => void) => resolve(result) : () => chain(result)) });
+    new Proxy({}, { get: (_, key) => (key === "then" ? (resolve: (value: unknown) => void) => resolve(result) : () => { if (key === "for") state.locks++; return chain(result); }) });
   const tx = {
+    select: () => chain([state.row]),
     update: () => ({
       set: (values: Record<string, unknown>) => {
         state.updated.push(values);
@@ -23,7 +24,7 @@ vi.mock("@/db", () => {
       },
     }),
   };
-  return { db: { select: () => chain([state.row]), transaction: async (fn: (tx: unknown) => unknown) => fn(tx) } };
+  return { db: { select: () => { throw new Error("read outside the transaction"); }, transaction: async (fn: (tx: unknown) => unknown) => fn(tx) } };
 });
 
 import { DELETE as deleteEvent, PUT as putEvent } from "./events/[id]/route";
@@ -50,6 +51,7 @@ beforeEach(() => {
   state.inserted = [];
   state.updated = [];
   state.fail = false;
+  state.locks = 0;
 });
 
 describe("a stay another housemate added", () => {
@@ -66,10 +68,18 @@ describe("a stay another housemate added", () => {
         kind: "stay",
         targetId: 5,
         action: "change",
+        owner: "Rita",
         label: "Tomer's stay, Mon 30 Nov to Wed 2 Dec",
         fields: { departureDate: ["2026-12-01", "2026-12-02"] },
       },
     ]);
+  });
+
+  it("reads the stay under a row lock inside the transaction, for a change and a delete", async () => {
+    await call(putStay, { person: "Simon", arrivalDate: "2026-11-29" });
+    expect(state.locks).toBe(1);
+    await call(deleteStay, { person: "Simon" });
+    expect(state.locks).toBe(2);
   });
 
   it("keeps the host unless the body carries one", async () => {
@@ -110,7 +120,8 @@ describe("an event another housemate added", () => {
     expect(state.updated[0].addedBy).toBe("Sam");
     expect(state.inserted[0]).toMatchObject({ who: "Simon", kind: "event", action: "change", fields: { date: ["2026-12-05", "2026-12-06"] } });
     expect((await call(deleteEvent, { person: "Simon" })).status).toBe(204);
-    expect(state.inserted[1]).toMatchObject({ kind: "event", action: "delete" });
+    expect(state.inserted[1]).toMatchObject({ kind: "event", action: "delete", owner: "Sam" });
+    expect(state.locks).toBe(2);
   });
 
   it("answers 400 without a person", async () => {
@@ -128,6 +139,8 @@ describe("a trip another housemate added", () => {
     expect(response.status).toBe(200);
     expect(state.updated[0].person).toBe("Rita");
     expect(state.inserted[0]).toMatchObject({ who: "Simon", kind: "trip", action: "change", fields: { leaveDate: ["2026-12-20", "2026-12-21"] } });
+    expect(state.inserted[0]).toMatchObject({ owner: "Rita" });
+    expect(state.locks).toBe(1);
     await call(putTrip, { person: "Simon", traveller: "Alex", leaveDate: "2026-12-21", backDate: "2026-12-27" });
     expect(state.updated[1].person).toBe("Alex");
     expect((await call(deleteTrip, { person: "Simon" })).status).toBe(204);

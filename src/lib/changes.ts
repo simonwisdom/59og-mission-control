@@ -36,19 +36,22 @@ export function stayView(stay: StayLike) {
 // Declined stays aren't in the feed, so a change to one isn't logged either
 export const stayShown = (stay: Pick<Application, "status">) => stay.status !== "declined";
 
-type Described = { kind: ChangeKind; label: string; fields: ChangeFields; shown?: boolean };
+type Described = { kind: ChangeKind; label: string; fields: ChangeFields; owner: string | null };
 
 export function stayChange(before: StayLike | null, after: StayLike | null): Described {
   const shape = (stay: StayLike | null) => (stay ? stayView(stay) : null);
-  return { kind: "stay", label: stayLabel((after ?? before)!), fields: diffFields("stay", shape(before), shape(after)) };
+  const row = (after ?? before)!;
+  return { kind: "stay", label: stayLabel(row), fields: diffFields("stay", shape(before), shape(after)), owner: row.addedBy };
 }
 
 export function eventChange(before: HouseEvent | null, after: HouseEvent | null): Described {
-  return { kind: "event", label: eventLabel((after ?? before)!), fields: diffFields("event", before, after) };
+  const row = (after ?? before)!;
+  return { kind: "event", label: eventLabel(row), fields: diffFields("event", before, after), owner: row.addedBy };
 }
 
 export function tripChange(before: Trip | null, after: Trip | null): Described {
-  return { kind: "trip", label: tripLabel((after ?? before)!), fields: diffFields("trip", before, after) };
+  const row = (after ?? before)!;
+  return { kind: "trip", label: tripLabel(row), fields: diffFields("trip", before, after), owner: row.person };
 }
 
 // {field: [before, after]} for the logged fields that differ. An add or a delete has no fields:
@@ -85,8 +88,12 @@ export const tripLabel = (trip: Pick<Trip, "person" | "leaveDate" | "backDate">)
 // One change as Grovelet's feed gives it, newest first as the caller orders them. Fields outside
 // the logged list are dropped again here, whatever a row holds.
 export type BotChange = {
+  // The log row's id, increasing: Grovelet remembers the last one it has dealt with
+  changeId: number;
   at: string;
   who: string | null;
+  // Whose stay, event or trip it was (addedBy or person), null for an application
+  owner: string | null;
   via: ChangeVia;
   kind: ChangeKind;
   id: number;
@@ -95,14 +102,16 @@ export type BotChange = {
   fields: ChangeFields;
 };
 
-export function botChange(row: Pick<Change, "at" | "who" | "via" | "kind" | "targetId" | "action" | "label" | "fields">): BotChange | null {
+export function botChange(row: Pick<Change, "id" | "at" | "who" | "owner" | "via" | "kind" | "targetId" | "action" | "label" | "fields">): BotChange | null {
   const kind = row.kind as ChangeKind;
   if (!(kind in FIELDS)) return null;
   const allowed = FIELDS[kind];
   const fields = Object.fromEntries(Object.entries(row.fields ?? {}).filter(([field]) => allowed.includes(field)));
   return {
+    changeId: row.id,
     at: row.at.toISOString(),
     who: row.who,
+    owner: row.owner,
     via: row.via as ChangeVia,
     kind,
     id: row.targetId,
@@ -120,7 +129,7 @@ export function botChanges(rows: Parameters<typeof botChange>[0][], now: Date): 
   const since = now.getTime() - CHANGE_DAYS * 86_400_000;
   return rows
     .filter((row) => row.at.getTime() >= since)
-    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .sort((a, b) => b.at.getTime() - a.at.getTime() || b.id - a.id)
     .flatMap((row) => botChange(row) ?? [])
     .slice(0, CHANGE_COUNT);
 }

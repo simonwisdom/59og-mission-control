@@ -165,17 +165,20 @@ describe("botSummary", () => {
       via: "dashboard",
       kind: "stay",
       targetId: 9,
+      owner: id === 1 ? null : "Rita",
       action: "change",
       label: "Tomer's stay, Mon 30 Nov to Tue 1 Dec",
       fields,
     });
     const summary = botSummary({ ...base, changes: [row(1, 3, { departureDate: ["2026-12-01", "2026-12-02"] }), row(2, 1, { email: ["a", "b"], room: [null, "White Room"] }), row(3, 40)] });
-    expect(summary.changes.map((c) => [c.id, c.who, c.at])).toEqual([
-      [9, "Simon", "2026-10-17T12:00:00.000Z"],
-      [9, null, "2026-10-15T12:00:00.000Z"],
+    expect(summary.changes.map((c) => [c.changeId, c.owner, c.id, c.who, c.at])).toEqual([
+      [2, "Rita", 9, "Simon", "2026-10-17T12:00:00.000Z"],
+      [1, null, 9, null, "2026-10-15T12:00:00.000Z"],
     ]);
     expect(summary.changes[0].fields).toEqual({ room: [null, "White Room"] });
     expect(summary.changes[1]).toEqual({
+      changeId: 1,
+      owner: null,
       at: "2026-10-15T12:00:00.000Z",
       who: null,
       via: "dashboard",

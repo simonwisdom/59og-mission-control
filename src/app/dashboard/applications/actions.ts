@@ -17,8 +17,8 @@ import { REVIEWER_COOKIE, isStatus } from "@/lib/review";
 async function logStatusChange(tx: Tx, who: string | null, before: Application, after: Application) {
   const wasShown = stayShown(before);
   const isShown = stayShown(after);
-  const { label, kind, fields } = stayChange(wasShown ? before : after, after);
-  const base = { who, via: "dashboard", kind, id: after.id, label } as const;
+  const { label, kind, fields, owner } = stayChange(wasShown ? before : after, after);
+  const base = { who, owner, via: "dashboard", kind, id: after.id, label } as const;
   if (wasShown && !isShown) {
     await logChange(tx, { ...base, action: "delete", label: stayChange(before, null).label, fields: {} });
   } else if (!wasShown && isShown) {
@@ -35,7 +35,7 @@ export async function setStatus(applicationId: number, formData: FormData) {
 
   const who = await sessionName();
   await db.transaction(async (tx) => {
-    const [before] = await tx.select().from(applications).where(eq(applications.id, applicationId));
+    const [before] = await tx.select().from(applications).where(eq(applications.id, applicationId)).for("update");
     const [saved] = await tx.update(applications).set({ status }).where(eq(applications.id, applicationId)).returning();
     if (before && saved) await logStatusChange(tx, who, before, saved);
   });
@@ -47,11 +47,13 @@ export async function deleteApplication(applicationId: number) {
   await requireSession();
   const who = await sessionName();
   await db.transaction(async (tx) => {
+    // Locked first, so a change made at the same moment is logged before the delete, not lost
+    await tx.select({ id: applications.id }).from(applications).where(eq(applications.id, applicationId)).for("update");
     const [gone] = await tx.delete(applications).where(eq(applications.id, applicationId)).returning();
     // A declined one was never in the feed, so its going isn't a change anyone sees
     if (gone && stayShown(gone)) {
-      const { label, kind } = stayChange(gone, null);
-      await logChange(tx, { who, via: "dashboard", kind, id: gone.id, action: "delete", label, fields: {} });
+      const { label, kind, owner } = stayChange(gone, null);
+      await logChange(tx, { who, owner, via: "dashboard", kind, id: gone.id, action: "delete", label, fields: {} });
     }
   });
   revalidatePath("/dashboard", "layout");

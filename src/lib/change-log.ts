@@ -9,13 +9,14 @@ export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 // be written takes the edit with it rather than leaving a change nobody can see.
 export async function logChange(
   tx: Tx,
-  entry: { who: string | null; via: ChangeVia; kind: ChangeKind; id: number; action: ChangeAction; label: string; fields: ChangeFields },
+  entry: { who: string | null; owner: string | null; via: ChangeVia; kind: ChangeKind; id: number; action: ChangeAction; label: string; fields: ChangeFields },
 ) {
   await tx.insert(changes).values({
     who: entry.who,
     via: entry.via,
     kind: entry.kind,
     targetId: entry.id,
+    owner: entry.owner,
     action: entry.action,
     label: entry.label,
     fields: entry.fields,
@@ -29,8 +30,8 @@ export async function logDescribed(
   who: { who: string | null; via: ChangeVia },
   id: number,
   action: ChangeAction,
-  described: { kind: ChangeKind; label: string; fields: ChangeFields },
+  described: { kind: ChangeKind; label: string; fields: ChangeFields; owner: string | null },
 ) {
   if (action === "change" && Object.keys(described.fields).length === 0) return;
-  await logChange(tx, { ...who, id, action, kind: described.kind, label: described.label, fields: described.fields });
+  await logChange(tx, { ...who, id, action, kind: described.kind, label: described.label, fields: described.fields, owner: described.owner });
 }

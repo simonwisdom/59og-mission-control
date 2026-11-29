@@ -17,7 +17,7 @@ describe("stayChange", () => {
   });
 
   it("has no fields for an add or a delete: the label says what it was", () => {
-    expect(stayChange(null, stay)).toEqual({ kind: "stay", label: "Tomer's stay, Mon 30 Nov to Tue 1 Dec", fields: {} });
+    expect(stayChange(null, stay)).toEqual({ kind: "stay", label: "Tomer's stay, Mon 30 Nov to Tue 1 Dec", fields: {}, owner: "Rita" });
     expect(stayChange(stay, null).fields).toEqual({});
   });
 
@@ -34,12 +34,21 @@ describe("eventChange and tripChange", () => {
 
   it("logs an event's visible fields, not who saved it or when", () => {
     const change = eventChange(event, { ...event, time: "9pm", updatedBy: "Grovelet", updatedAt: new Date(1) });
-    expect(change).toEqual({ kind: "event", label: "Jazz night, Sat 5 Dec", fields: { time: ["8pm", "9pm"] } });
+    expect(change).toEqual({ kind: "event", label: "Jazz night, Sat 5 Dec", fields: { time: ["8pm", "9pm"] }, owner: "Sam" });
   });
 
   it("labels a trip by who and when", () => {
     expect(tripChange(trip, { ...trip, place: null }).fields).toEqual({ place: ["Lisbon", null] });
+    expect(tripChange(trip, null).owner).toBe("Rita");
     expect(tripChange(trip, null).label).toBe("Rita's trip, Sun 20 Dec to Sun 27 Dec");
+  });
+});
+
+describe("owner", () => {
+  it("is whose it was: a deleted stay keeps its host, a change takes the host after it, an application has none", () => {
+    expect(stayChange(stay, null).owner).toBe("Rita");
+    expect(stayChange(stay, { ...stay, addedBy: "Alex" }).owner).toBe("Alex");
+    expect(stayChange({ ...stay, addedBy: null }, { ...stay, addedBy: null, status: "pending" }).owner).toBeNull();
   });
 });
 
@@ -52,6 +61,8 @@ describe("diffFields", () => {
 describe("botChanges", () => {
   const now = new Date("2026-11-29T12:00:00Z");
   const row = (id: number, daysAgo: number, extra = {}) => ({
+    id: 100 + id,
+    owner: "Rita" as string | null,
     at: new Date(now.getTime() - daysAgo * 86_400_000),
     who: "Simon",
     via: "grovelet",
@@ -66,6 +77,8 @@ describe("botChanges", () => {
   it("gives the contract's shape, newest first", () => {
     const [newest, older] = botChanges([row(1, 2), row(2, 1)], now);
     expect(newest).toEqual({
+      changeId: 102,
+      owner: "Rita",
       at: "2026-11-28T12:00:00.000Z",
       who: "Simon",
       via: "grovelet",
@@ -87,6 +100,7 @@ describe("botChanges", () => {
   it("leaves out a field the feed doesn't show, and keeps a null who", () => {
     const [change] = botChanges([row(1, 1, { who: null, fields: { email: ["a@b.c", "d@e.f"], room: [null, "White Room"] } })], now);
     expect(change.who).toBeNull();
+    expect(change.changeId).toBe(101);
     expect(change.fields).toEqual({ room: [null, "White Room"] });
   });
 

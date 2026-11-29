@@ -32,7 +32,7 @@ export async function saveTrip(tripId: number | null, _prev: TripFormState, form
       await logDescribed(tx, by, saved.id, "add", tripChange(null, saved));
       return;
     }
-    const [before] = await tx.select().from(trips).where(eq(trips.id, tripId));
+    const [before] = await tx.select().from(trips).where(eq(trips.id, tripId)).for("update");
     const [saved] = await tx.update(trips).set({ ...parsed.data, updatedBy, updatedAt: new Date() }).where(eq(trips.id, tripId)).returning();
     if (before && saved) await logDescribed(tx, by, saved.id, "change", tripChange(before, saved));
   });
@@ -44,7 +44,8 @@ export async function deleteTrip(tripId: number) {
   await requireSession();
   const who = await sessionName();
   await db.transaction(async (tx) => {
-    const [gone] = await tx.delete(trips).where(eq(trips.id, tripId)).returning();
+    const [gone] = await tx.select().from(trips).where(eq(trips.id, tripId)).for("update");
+    if (gone) await tx.delete(trips).where(eq(trips.id, gone.id));
     if (gone) await logDescribed(tx, { who, via: "dashboard" }, gone.id, "delete", tripChange(gone, null));
   });
   revalidatePath("/dashboard", "layout");
@@ -67,7 +68,7 @@ export async function saveEvent(eventId: number | null, _prev: EventFormState, f
       await logDescribed(tx, by, saved.id, "add", eventChange(null, saved));
       return;
     }
-    const [before] = await tx.select().from(events).where(eq(events.id, eventId));
+    const [before] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
     const [saved] = await tx.update(events).set({ ...parsed.data, updatedBy, updatedAt: new Date() }).where(eq(events.id, eventId)).returning();
     if (before && saved) await logDescribed(tx, by, saved.id, "change", eventChange(before, saved));
   });
@@ -79,7 +80,8 @@ export async function deleteEvent(eventId: number) {
   await requireSession();
   const who = await sessionName();
   await db.transaction(async (tx) => {
-    const [gone] = await tx.delete(events).where(eq(events.id, eventId)).returning();
+    const [gone] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
+    if (gone) await tx.delete(events).where(eq(events.id, gone.id));
     if (gone) await logDescribed(tx, { who, via: "dashboard" }, gone.id, "delete", eventChange(gone, null));
   });
   revalidatePath("/dashboard", "layout");
@@ -103,7 +105,7 @@ export async function saveStay(stayId: number | null, _prev: StayFormState, form
       return;
     }
     const mine = and(eq(applications.id, stayId), isNotNull(applications.addedBy));
-    const [before] = await tx.select().from(applications).where(mine);
+    const [before] = await tx.select().from(applications).where(mine).for("update");
     const [saved] = await tx.update(applications).set(parsed.data).where(mine).returning();
     if (before && saved) await logDescribed(tx, by, saved.id, "change", stayChange(before, saved));
   });
@@ -116,10 +118,9 @@ export async function deleteStay(stayId: number) {
   await requireSession();
   const who = await sessionName();
   await db.transaction(async (tx) => {
-    const [gone] = await tx
-      .delete(applications)
-      .where(and(eq(applications.id, stayId), isNotNull(applications.addedBy)))
-      .returning();
+    const mine = and(eq(applications.id, stayId), isNotNull(applications.addedBy));
+    const [gone] = await tx.select().from(applications).where(mine).for("update");
+    if (gone) await tx.delete(applications).where(eq(applications.id, gone.id));
     if (gone) await logDescribed(tx, { who, via: "dashboard" }, gone.id, "delete", stayChange(gone, null));
   });
   revalidatePath("/dashboard", "layout");
