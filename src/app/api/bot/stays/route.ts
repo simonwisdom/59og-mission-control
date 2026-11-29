@@ -1,6 +1,8 @@
 import { db } from "@/db";
 import { applications } from "@/db/schema";
 import { botTokenMatches } from "@/lib/bot-summary";
+import { logDescribed } from "@/lib/change-log";
+import { stayChange } from "@/lib/changes";
 import { parseStay, stayRow } from "@/lib/stays";
 
 // Grovelet adds a housemate's own guest here after they've said yes in a chat. Same key as the
@@ -19,6 +21,10 @@ export async function POST(request: Request) {
   const parsed = parseStay({ ...input, addedBy: input.person });
   if (!parsed.success) return Response.json({ errors: parsed.errors }, { status: 400 });
 
-  const [stay] = await db.insert(applications).values(stayRow(parsed.data, parsed.confirmed)).returning();
+  const stay = await db.transaction(async (tx) => {
+    const [saved] = await tx.insert(applications).values(stayRow(parsed.data, parsed.confirmed)).returning();
+    await logDescribed(tx, { who: parsed.data.addedBy, via: "grovelet" }, saved.id, "add", stayChange(null, saved));
+    return saved;
+  });
   return Response.json(stay, { status: 201 });
 }

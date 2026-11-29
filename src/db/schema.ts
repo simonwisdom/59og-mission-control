@@ -2,6 +2,7 @@ import {
   boolean,
   customType,
   date,
+  index,
   integer,
   jsonb,
   pgEnum,
@@ -228,8 +229,33 @@ export const paymentRules = pgTable("payment_rules", {
   addedBy: text("added_by"),
 });
 
+// A log of who changed what on stays, events and trips, from Grovelet, the dashboard and the apply
+// form. A row stays after what it's about is deleted, so targetId has no foreign key. fields holds
+// only what changed, as {field: [before, after]}, and only fields Grovelet's feed shows already.
+export const changes = pgTable(
+  "changes",
+  {
+    id: serial("id").primaryKey(),
+    at: timestamp("at", { withTimezone: true }).defaultNow().notNull(),
+    // A first name or a login link's name; null after a dashboard password login or from the apply form
+    who: text("who"),
+    // "grovelet", "dashboard" or "form"
+    via: text("via").notNull(),
+    // "stay", "event" or "trip"
+    kind: text("kind").notNull(),
+    targetId: integer("target_id").notNull(),
+    // "add", "change" or "delete"
+    action: text("action").notNull(),
+    // What it was about, in words, as it was when the change was made: "Tomer's stay, Mon 30 Nov to Tue 1 Dec"
+    label: text("label").notNull(),
+    fields: jsonb("fields").$type<Record<string, [unknown, unknown]>>().default({}).notNull(),
+  },
+  (table) => [index("changes_kind_target_idx").on(table.kind, table.targetId), index("changes_at_idx").on(table.at)],
+);
+
 export type Application =typeof applications.$inferSelect;
 export type Memory = typeof memories.$inferSelect;
+export type Change = typeof changes.$inferSelect;
 export type Trip = typeof trips.$inferSelect;
 export type HouseEvent = typeof events.$inferSelect;
 export type Note = typeof notes.$inferSelect;

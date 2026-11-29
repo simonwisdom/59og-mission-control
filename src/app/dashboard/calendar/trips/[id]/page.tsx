@@ -7,6 +7,7 @@ import { requireSession } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { knownPeople } from "@/lib/trips";
 import { Crumbs } from "../../../crumbs";
+import { History } from "../../history";
 import { TripForm } from "../../trip-form";
 import { DeleteTripButton } from "./delete-trip-button";
 
@@ -34,6 +35,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
       <section className="card mt-5">
         <TripForm trip={trip} people={knownPeople(people.map((p) => p.person))} />
       </section>
+      <History kind="trip" id={trip.id} />
       <div className="mt-4">
         <DeleteTripButton tripId={trip.id} />
       </div>

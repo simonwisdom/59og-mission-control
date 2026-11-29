@@ -1,8 +1,9 @@
 import { and, asc, count, desc, eq, gte, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { applications, events, trips } from "@/db/schema";
+import { applications, changes, events, trips } from "@/db/schema";
 import { getHouseFinances } from "@/lib/actual";
 import { EMAIL_DAYS, EVENT_DAYS_BACK, PAST_STAY_DAYS, TRIP_DAYS, botSummary, botTokenMatches } from "@/lib/bot-summary";
+import { CHANGE_COUNT, CHANGE_DAYS } from "@/lib/changes";
 import { getBinCollections } from "@/lib/hackney-bins";
 import { getMailbox, recentEmails, syncHouseMailWithin } from "@/lib/house-mail";
 
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
     addedBy: applications.addedBy,
     room: applications.room,
   };
-  const [[{ pending }], stays, pastStays, housemateTrips, houseEvents, bins, money, mail] = await Promise.all([
+  const [[{ pending }], stays, pastStays, housemateTrips, houseEvents, recentChanges, bins, money, mail] = await Promise.all([
     // A housemate's stay waiting on the guest chat's vote is pending too, but it isn't an application
     db.select({ pending: count() }).from(applications).where(and(eq(applications.status, "pending"), isNull(applications.addedBy))),
     db
@@ -67,6 +68,12 @@ export async function GET(request: Request) {
       .from(events)
       .where(and(gte(sql`coalesce(${events.endDate}, ${events.date})`, daysAhead(-EVENT_DAYS_BACK)), lte(events.date, daysAhead(TRIP_DAYS))))
       .orderBy(asc(events.date)),
+    db
+      .select()
+      .from(changes)
+      .where(gte(changes.at, new Date(Date.now() - CHANGE_DAYS * 86_400_000)))
+      .orderBy(desc(changes.at), desc(changes.id))
+      .limit(CHANGE_COUNT),
     getBinCollections(today),
     getHouseFinances(),
     houseMail(),
@@ -80,6 +87,8 @@ export async function GET(request: Request) {
     pastStays,
     trips: housemateTrips,
     events: houseEvents,
+    changes: recentChanges,
+    now: new Date(),
     shares: money.status === "ok" ? money.shares : null,
     emails: mail,
   });

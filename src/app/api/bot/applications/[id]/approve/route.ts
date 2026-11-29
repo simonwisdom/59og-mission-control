@@ -3,6 +3,8 @@ import { db } from "@/db";
 import { applications, notes } from "@/db/schema";
 import { approvalRefusal, parseExpectedStay } from "@/lib/bot-applications";
 import { botTokenMatches } from "@/lib/bot-summary";
+import { logDescribed } from "@/lib/change-log";
+import { stayChange } from "@/lib/changes";
 
 // Grovelet approves a guest application here after a housemate said yes in a chat, which puts the
 // stay on the calendar as confirmed. Same key as the summary feed. Body: {"person"}, the housemate
@@ -31,24 +33,30 @@ export async function POST(request: Request, ctx: RouteContext<"/api/bot/applica
   // Still pending and unchanged as it's saved, so two approvals at once leave one note, and a change
   // made in between isn't approved
   const { arrivalDate, departureDate, partySize } = expected.data;
-  const [approved] = await db
-    .update(applications)
-    .set({ status: "approved" })
-    .where(
-      and(
-        eq(applications.id, id),
-        eq(applications.status, "pending"),
-        arrivalDate === undefined ? undefined : eq(applications.arrivalDate, arrivalDate),
-        departureDate === undefined ? undefined : eq(applications.departureDate, departureDate),
-        partySize === undefined ? undefined : eq(applications.partySize, partySize),
-      ),
-    )
-    .returning();
+  const approved = await db.transaction(async (tx) => {
+    const [saved] = await tx
+      .update(applications)
+      .set({ status: "approved" })
+      .where(
+        and(
+          eq(applications.id, id),
+          eq(applications.status, "pending"),
+          arrivalDate === undefined ? undefined : eq(applications.arrivalDate, arrivalDate),
+          departureDate === undefined ? undefined : eq(applications.departureDate, departureDate),
+          partySize === undefined ? undefined : eq(applications.partySize, partySize),
+        ),
+      )
+      .returning();
+    if (saved) {
+      await tx.insert(notes).values({ applicationId: id, author: person, body: "Approved through Grovelet." });
+      await logDescribed(tx, { who: person, via: "grovelet" }, id, "change", stayChange(application, saved));
+    }
+    return saved;
+  });
   if (!approved) {
     const [now] = await select();
     const late = approvalRefusal(now, expected.data) ?? { status: 409, body: { error: "This application is already approved" } };
     return Response.json(late.body, { status: late.status });
   }
-  await db.insert(notes).values({ applicationId: id, author: person, body: "Approved through Grovelet." });
   return Response.json(approved);
 }

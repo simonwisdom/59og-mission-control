@@ -6,6 +6,7 @@ import { events } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { Crumbs } from "../../../crumbs";
+import { History } from "../../history";
 import { EventForm } from "../../event-form";
 import { housemates } from "../../people";
 import { DeleteEventButton } from "./delete-event-button";
@@ -38,6 +39,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
       <section className="card mt-5">
         <EventForm event={event} people={people} />
       </section>
+      <History kind="event" id={event.id} />
       <div className="mt-4">
         <DeleteEventButton eventId={event.id} />
       </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botMayChangeStay, parseStay, stayRow } from "./stays";
+import { botStayRefusal, parseStay, stayRow } from "./stays";
 
 describe("parseStay", () => {
   it("accepts a stay and reads the party size from a form's text", () => {
@@ -64,24 +64,13 @@ describe("parseStay", () => {
   });
 });
 
-describe("botMayChangeStay", () => {
-  const stay = { addedBy: "Simon" };
-
-  it("lets the housemate whose guest it is change anything", () => {
-    expect(botMayChangeStay(stay, " simon ", { arrivalDate: "2026-11-08", addedBy: "Alex", room: "White Room" })).toBe(true);
+describe("botStayRefusal", () => {
+  it("lets Grovelet change any housemate's stay, whoever's guest it is", () => {
+    expect(botStayRefusal({ addedBy: "Simon" })).toBeNull();
   });
 
-  it("lets anyone else change only whose guest it is and the room", () => {
-    expect(botMayChangeStay(stay, "Adam", { person: "Adam", addedBy: "Alex" })).toBe(true);
-    expect(botMayChangeStay(stay, "Adam", { person: "Adam", room: null })).toBe(true);
-    for (const field of ["name", "partySize", "arrivalDate", "departureDate"]) {
-      expect(botMayChangeStay(stay, "Adam", { person: "Adam", addedBy: "Alex", [field]: "x" })).toBe(false);
-    }
-  });
-
-  it("changes nothing without a person, and nothing on an application", () => {
-    expect(botMayChangeStay(stay, "", { room: "White Room" })).toBe(false);
-    expect(botMayChangeStay({ addedBy: null }, "Simon", { room: "White Room" })).toBe(false);
+  it("refuses an application", () => {
+    expect(botStayRefusal({ addedBy: null })).toMatch(/application/);
   });
 });
 

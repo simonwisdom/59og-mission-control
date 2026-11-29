@@ -1,6 +1,5 @@
 import { z } from "zod";
 import type { Application } from "@/db/schema";
-import { samePerson } from "./trips";
 
 // Stays housemates put on the calendar for their own guests, without an application. The dashboard
 // and Grovelet both send them through parseStay, so the same rules hold however one comes in.
@@ -76,15 +75,10 @@ export function stayRow(stay: StayInput, confirmed = true) {
   return { ...stay, status: confirmed ? ("approved" as const) : ("pending" as const), agreedToRules: false, email: null, about: null };
 }
 
-// Through Grovelet, the guest's name, dates and party size are the business of the housemate whose
-// guest it is. Whose guest it is (addedBy) and which room they're in, any housemate may put right,
-// as on the dashboard. An application isn't a housemate's stay, so Grovelet changes none of it.
-const OWNER_ONLY = ["name", "partySize", "arrivalDate", "departureDate"] as const;
-
-export function botMayChangeStay(stay: { addedBy: string | null }, person: string, change: Record<string, unknown>) {
-  if (!person.trim() || !stay.addedBy) return false;
-  if (samePerson(stay.addedBy, person)) return true;
-  return OWNER_ONLY.every((field) => change[field] === undefined);
+// Any housemate may change or delete any housemate's stay through Grovelet, as on the dashboard.
+// An application isn't a housemate's stay, so Grovelet changes none of it. Answers why not, or null.
+export function botStayRefusal(stay: { addedBy: string | null }) {
+  return stay.addedBy ? null : "An application can't be changed through Grovelet; only a housemate's own guest stay can";
 }
 
 function daysBetween(from: string, to: string) {

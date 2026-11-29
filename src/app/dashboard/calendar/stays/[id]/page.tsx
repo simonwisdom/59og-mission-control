@@ -6,6 +6,7 @@ import { applications } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { Crumbs } from "../../../crumbs";
+import { History } from "../../history";
 import { StayForm } from "../../stay-form";
 import { housemates, stayRooms } from "../../people";
 import { DeleteStayButton } from "./delete-stay-button";
@@ -32,6 +33,7 @@ export default async function StayPage({ params }: { params: Promise<{ id: strin
       <section className="card mt-5">
         <StayForm stay={{ ...stay, addedBy: stay.addedBy }} people={people} rooms={rooms} />
       </section>
+      <History kind="stay" id={stay.id} />
       <div className="mt-4">
         <DeleteStayButton stayId={stay.id} />
       </div>

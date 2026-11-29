@@ -31,7 +31,7 @@ const share: RegularPayment = {
 };
 
 describe("botSummary", () => {
-  const base = { today: "2026-10-18", bins: [], pendingApplications: 0, stays: [], pastStays: [], trips: [], events: [], shares: null, emails: null };
+  const base = { today: "2026-10-18", bins: [], pendingApplications: 0, stays: [], pastStays: [], trips: [], events: [], changes: [], now: new Date("2026-10-18T12:00:00Z"), shares: null, emails: null };
 
   it("gives guests' first names only, marks which stays are confirmed and says the room", () => {
     const summary = botSummary({
@@ -155,5 +155,35 @@ describe("botSummary", () => {
       url: "https://account.hyperoptic.com/",
     });
     expect(links.find((link) => link.name === "Michael Morris")?.note).toMatch(/maintenance/);
+  });
+
+  it("carries the change log: last 30 days, newest first, only fields the feed shows", () => {
+    const row = (id: number, daysAgo: number, fields = {}) => ({
+      id,
+      at: new Date(Date.parse("2026-10-18T12:00:00Z") - daysAgo * 86_400_000),
+      who: id === 1 ? null : "Simon",
+      via: "dashboard",
+      kind: "stay",
+      targetId: 9,
+      action: "change",
+      label: "Tomer's stay, Mon 30 Nov to Tue 1 Dec",
+      fields,
+    });
+    const summary = botSummary({ ...base, changes: [row(1, 3, { departureDate: ["2026-12-01", "2026-12-02"] }), row(2, 1, { email: ["a", "b"], room: [null, "White Room"] }), row(3, 40)] });
+    expect(summary.changes.map((c) => [c.id, c.who, c.at])).toEqual([
+      [9, "Simon", "2026-10-17T12:00:00.000Z"],
+      [9, null, "2026-10-15T12:00:00.000Z"],
+    ]);
+    expect(summary.changes[0].fields).toEqual({ room: [null, "White Room"] });
+    expect(summary.changes[1]).toEqual({
+      at: "2026-10-15T12:00:00.000Z",
+      who: null,
+      via: "dashboard",
+      kind: "stay",
+      id: 9,
+      action: "change",
+      label: "Tomer's stay, Mon 30 Nov to Tue 1 Dec",
+      fields: { departureDate: ["2026-12-01", "2026-12-02"] },
+    });
   });
 });

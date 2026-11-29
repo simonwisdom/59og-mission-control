@@ -1,6 +1,8 @@
 import { db } from "@/db";
 import { events } from "@/db/schema";
 import { botTokenMatches } from "@/lib/bot-summary";
+import { logDescribed } from "@/lib/change-log";
+import { eventChange } from "@/lib/changes";
 import { parseEvent } from "@/lib/events";
 
 // Grovelet adds an event here: one a housemate asked it to put on the calendar in a one-to-one
@@ -15,6 +17,10 @@ export async function POST(request: Request) {
   const parsed = parseEvent(body && typeof body === "object" ? body : {});
   if (!parsed.success) return Response.json({ errors: parsed.errors }, { status: 400 });
 
-  const [event] = await db.insert(events).values({ ...parsed.data, updatedBy: "Grovelet" }).returning();
+  const event = await db.transaction(async (tx) => {
+    const [saved] = await tx.insert(events).values({ ...parsed.data, updatedBy: "Grovelet" }).returning();
+    await logDescribed(tx, { who: parsed.data.addedBy, via: "grovelet" }, saved.id, "add", eventChange(null, saved));
+    return saved;
+  });
   return Response.json(event, { status: 201 });
 }

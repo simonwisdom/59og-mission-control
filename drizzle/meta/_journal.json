@@ -78,6 +78,13 @@
       "when": 1794310517628,
       "tag": "0010_add_stay_room",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795946506017,
+      "tag": "0011_add_changes",
+      "breakpoints": true
     }
   ]
 }

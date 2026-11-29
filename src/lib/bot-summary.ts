@@ -2,7 +2,8 @@ import { needsAttention, type RegularPayment } from "./actual";
 import { passwordMatches } from "./session";
 import type { Collection } from "./hackney-bins";
 import type { Stay } from "./guest-calendar";
-import type { Application, Email, HouseEvent, Trip } from "@/db/schema";
+import type { Application, Change, Email, HouseEvent, Trip } from "@/db/schema";
+import { botChanges, type BotChange } from "./changes";
 import { linkGroups } from "./useful-links";
 
 export type EmailRow = Pick<Email, "fromName" | "fromAddress" | "to" | "subject" | "sentAt" | "body" | "attachments" | "labels">;
@@ -35,6 +36,10 @@ export type BotSummary = {
   // dashboard, by Grovelet for a housemate, or noticed in the house chat. addedBy is who added or
   // posted it; the id lets Grovelet change or delete one that housemate added through /api/bot/events.
   events: BotEvent[];
+  // Who added, changed or deleted a stay, event or trip through Grovelet, the dashboard or the apply
+  // form: the last CHANGE_DAYS days, newest first, at most CHANGE_COUNT. fields are only ones this
+  // feed shows already. Grovelet tells a housemate when someone changes their guest, event or trip.
+  changes: BotChange[];
   // Each housemate's share this month, or null when Actual isn't set up or failed. attention is
   // whether the dashboard flags it (late, or part-paid past the grace days), so Grovelet needn't
   // copy that rule.
@@ -136,6 +141,8 @@ export function botSummary(input: {
   pastStays: StayRow[];
   trips: BotTrip[];
   events: BotEvent[];
+  changes: Change[];
+  now: Date;
   shares: RegularPayment[] | null;
   emails: EmailRow[] | null;
 }): BotSummary {
@@ -147,6 +154,7 @@ export function botSummary(input: {
     pastStays: botStays(input.pastStays),
     trips: input.trips.map(({ id, person, leaveDate, backDate, place }) => ({ id, person, leaveDate, backDate, place })),
     events: input.events.map(({ id, title, date, endDate, time, place, link, addedBy }) => ({ id, title, date, endDate, time, place, link, addedBy })),
+    changes: botChanges(input.changes, input.now),
     shares:
       input.shares?.map((share) => ({
         name: share.payee,
