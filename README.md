@@ -76,7 +76,7 @@ Then on the dashboard, open **Email → Connect the house Gmail**, sign in as th
 - Housemates log in with the shared password or a login link, made at `/dashboard/login-links` with a QR code to share. Either way the session lasts a year from their last visit.
 - When someone moves out, turn off their login link (that logs out every device that used it) and change `HOUSE_PASSWORD`. Password sessions can't be ended one by one: to log everyone out, change `SESSION_SECRET`.
 - Login links store only a hash of their key, so a copy of the database can't be used to log in. Anyone holding the link itself can, so send it privately.
-- Failed logins are limited to 5 per IP every 15 minutes (in memory, so the count resets on redeploy).
+- Failed logins are limited to 5 per IP every 15 minutes (in memory, so the count resets on redeploy). The IP is `X-Real-IP`, which Railway's edge sets; `X-Forwarded-For` is ignored because the caller can write its first entry. Without `X-Real-IP` all tries share one count.
 - Every dashboard page and server action checks the session itself; `src/proxy.ts` is only an early redirect.
 - Auth lives in `src/lib/auth.ts`, `src/lib/session.ts` and `src/app/login/`, so moving to per-person Google sign-in later only touches those.
 
