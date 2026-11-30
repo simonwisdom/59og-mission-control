@@ -3,6 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { SESSION_COOKIE, sessionCookie } from "@/lib/auth";
+import { clientKey } from "@/lib/client-ip";
 import { safeNextPath } from "@/lib/next-path";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { passwordMatches } from "@/lib/session";
@@ -15,14 +16,14 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   const housePassword = process.env.HOUSE_PASSWORD;
   if (!housePassword) throw new Error("HOUSE_PASSWORD is not set");
 
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  if (limiter.isBlocked(ip)) {
+  const caller = clientKey(await headers());
+  if (limiter.isBlocked(caller)) {
     return { error: "Too many attempts. Try again in 15 minutes." };
   }
 
   const attempt = String(formData.get("password") ?? "");
   if (!passwordMatches(attempt, housePassword)) {
-    limiter.recordFailure(ip);
+    limiter.recordFailure(caller);
     return { error: "Wrong password." };
   }
 
