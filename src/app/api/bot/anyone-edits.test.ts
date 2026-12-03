@@ -27,6 +27,7 @@ vi.mock("@/db", () => {
   return { db: { select: () => { throw new Error("read outside the transaction"); }, transaction: async (fn: (tx: unknown) => unknown) => fn(tx) } };
 });
 
+import { POST as declineApplication } from "./applications/[id]/decline/route";
 import { DELETE as deleteEvent, PUT as putEvent } from "./events/[id]/route";
 import { DELETE as deleteStay, PUT as putStay } from "./stays/[id]/route";
 import { DELETE as deleteTrip, PUT as putTrip } from "./trips/[id]/route";
@@ -161,5 +162,34 @@ describe("adding a trip for another housemate", () => {
     expect(state.inserted[1]).toMatchObject({ who: "Simon", kind: "trip", action: "add" });
     expect((await call(postTrip, body)).status).toBe(201);
     expect(state.inserted[3]).toMatchObject({ who: "Rita" });
+  });
+});
+
+describe("declining a guest application through Grovelet", () => {
+  const application = { ...stay, status: "pending", addedBy: null, email: "tomer@example.com" };
+
+  it("declines a pending one, notes who and logs it as off the calendar", async () => {
+    state.row = application;
+    const response = await call(declineApplication, { person: "Simon" });
+    expect(response.status).toBe(200);
+    expect(state.updated).toEqual([{ status: "declined" }]);
+    expect(state.locks).toBe(1);
+    expect(state.inserted).toEqual([
+      { applicationId: 5, author: "Simon", body: "Declined through Grovelet." },
+      { who: "Simon", via: "grovelet", kind: "stay", targetId: 5, action: "delete", owner: null, label: "Tomer's stay, Mon 30 Nov to Tue 1 Dec", fields: {} },
+    ]);
+  });
+
+  it("declines nothing that isn't pending, is a housemate's stay, or has nobody named", async () => {
+    for (const [row, body, status] of [
+      [{ ...application, status: "approved" }, { person: "Simon" }, 409],
+      [{ ...application, status: "pending", addedBy: "Rita" }, { person: "Simon" }, 409],
+      [application, {}, 400],
+    ] as const) {
+      state.row = row;
+      expect((await call(declineApplication, body)).status).toBe(status);
+    }
+    expect(state.updated).toEqual([]);
+    expect(state.inserted).toEqual([]);
   });
 });

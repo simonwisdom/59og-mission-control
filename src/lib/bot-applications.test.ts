@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Application, Note } from "@/db/schema";
-import { approvalRefusal, botApplications, parseExpectedStay } from "./bot-applications";
+import { approvalRefusal, botApplications, declineRefusal, parseExpectedStay } from "./bot-applications";
 
 const application = (id: number, createdAt: string, extra: Partial<Application> = {}): Application => ({
   id,
@@ -96,6 +96,28 @@ describe("approvalRefusal", () => {
     expect(approvalRefusal({ ...stay, status: "approved" }, { partySize: 3 })).toEqual({
       status: 409,
       body: { error: "This stay is already approved" },
+    });
+  });
+});
+
+describe("declineRefusal", () => {
+  it("lets Grovelet decline a pending application", () => {
+    expect(declineRefusal(application(1, "2026-10-01T10:00:00Z"))).toBeNull();
+  });
+
+  it("answers 404 for no row, and 409 for one that isn't pending or is a housemate's stay", () => {
+    expect(declineRefusal(undefined)).toEqual({ status: 404, body: { error: "No such application" } });
+    expect(declineRefusal(application(1, "2026-10-01T10:00:00Z", { status: "approved" }))).toEqual({
+      status: 409,
+      body: { error: "This application is already approved" },
+    });
+    expect(declineRefusal(application(1, "2026-10-01T10:00:00Z", { status: "declined" }))).toEqual({
+      status: 409,
+      body: { error: "This application is already declined" },
+    });
+    expect(declineRefusal(application(2, "2026-10-01T10:00:00Z", { addedBy: "Rita", email: null, about: null }))).toEqual({
+      status: 409,
+      body: { error: "This is a housemate's stay, not an application" },
     });
   });
 });

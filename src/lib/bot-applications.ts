@@ -61,6 +61,15 @@ export function approvalRefusal(
   return null;
 }
 
+// Why Grovelet can't decline this row, or null when it can: only a guest application from the form,
+// only while it's pending. A stay a housemate added is taken off instead, not declined.
+export function declineRefusal(row: Pick<Application, "status" | "addedBy"> | undefined): ApprovalRefusal | null {
+  if (!row) return { status: 404, body: { error: "No such application" } };
+  if (row.addedBy) return { status: 409, body: { error: "This is a housemate's stay, not an application" } };
+  if (row.status !== "pending") return { status: 409, body: { error: `This application is already ${row.status}` } };
+  return null;
+}
+
 // Applications sent in the last APPLICATION_DAYS, or whose stay isn't over yet. Stays housemates
 // added for their own guests aren't applications, so they're left out (the summary has them).
 export const APPLICATION_DAYS = 90;
