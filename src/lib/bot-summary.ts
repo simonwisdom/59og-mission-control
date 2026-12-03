@@ -133,6 +133,22 @@ export function botTokenMatches(header: string | null, token: string | undefined
   return passwordMatches(header.slice("Bearer ".length), token);
 }
 
+// The dashboard's own pages a housemate may ask Grovelet for ("where's the calendar?"). They need the
+// house login, so Grovelet keeps this group from guests.
+export const DASHBOARD_LINKS = "Mission control";
+
+function dashboardLinks(appUrl: string | undefined): BotLink[] {
+  if (!appUrl) return [];
+  return [
+    {
+      group: DASHBOARD_LINKS,
+      name: "House calendar",
+      note: "Guests' stays, trips away and house events, on mission control (log in with the house password)",
+      url: new URL("/dashboard/calendar", appUrl).toString(),
+    },
+  ];
+}
+
 export function botSummary(input: {
   today: string;
   bins: Collection[];
@@ -145,6 +161,9 @@ export function botSummary(input: {
   now: Date;
   shares: RegularPayment[] | null;
   emails: EmailRow[] | null;
+  // The site's public address (APP_URL), for the link to the dashboard's calendar; without it the
+  // link is left out
+  appUrl?: string;
 }): BotSummary {
   return {
     today: input.today,
@@ -165,8 +184,11 @@ export function botSummary(input: {
         attention: needsAttention(share),
       })) ?? null,
     emails: input.emails?.slice(0, EMAIL_COUNT).map((email) => botEmail(email, TEXT_LIMIT)) ?? null,
-    links: linkGroups.flatMap((group) =>
-      group.links.flatMap(({ name, note, href }) => (href ? [{ group: group.title, name, note, url: href }] : [])),
-    ),
+    links: [
+      ...linkGroups.flatMap((group) =>
+        group.links.flatMap(({ name, note, href }) => (href ? [{ group: group.title, name, note, url: href }] : [])),
+      ),
+      ...dashboardLinks(input.appUrl),
+    ],
   };
 }

@@ -91,6 +91,7 @@ export async function GET(request: Request) {
     now: new Date(),
     shares: money.status === "ok" ? money.shares : null,
     emails: mail,
+    appUrl: process.env.APP_URL,
   });
   return Response.json(summary, { headers: { "Cache-Control": "private, no-store" } });
 }

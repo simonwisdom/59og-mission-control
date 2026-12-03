@@ -157,6 +157,16 @@ describe("botSummary", () => {
     expect(links.find((link) => link.name === "Michael Morris")?.note).toMatch(/maintenance/);
   });
 
+  it("gives the dashboard's calendar when the site's address is known", () => {
+    expect(botSummary({ ...base, appUrl: "https://grove.example.com" }).links).toContainEqual({
+      group: "Mission control",
+      name: "House calendar",
+      note: expect.stringMatching(/house password/),
+      url: "https://grove.example.com/dashboard/calendar",
+    });
+    expect(botSummary(base).links.some((link) => link.group === "Mission control")).toBe(false);
+  });
+
   it("carries the change log: last 30 days, newest first, only fields the feed shows", () => {
     const row = (id: number, daysAgo: number, fields = {}) => ({
       id,
